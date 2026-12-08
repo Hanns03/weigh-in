@@ -1,6 +1,6 @@
 /* Weigh In: weight and waist log. Data stays on this device (localStorage). */
 'use strict';
-const VERSION = '1.0.0';
+const VERSION = '1.0.1';
 const KEY = 'weigh-in-db';
 const STEP = { weight: 0.1, waist: 0.25 };
 const FASTED_LONG = 'Fasted (no food since about 8 pm the night before), after the toilet (urine only)';
@@ -85,7 +85,7 @@ function stats(w, c) {
   const wh = h && c ? (c / h).toFixed(2) : '–';
   let goal = '–', gi = 'Set in More';
   if (gw && w) { const d = r2(gw - w); goal = Math.abs(d) < 0.05 ? 'Reached' : `${num(Math.abs(d))} kg`; gi = Math.abs(d) < 0.05 ? `${num(gw)} kg` : d > 0 ? 'to gain' : 'above goal'; }
-  return `<div class="mini"><div>BMI<b>${bmi}</b><i>${cat}</i></div><div>Waist : height<b>${wh}</b><i>${wh !== '–' ? (wh < 0.5 ? 'under 0.5' : '0.5 or more') : ''}</i></div><div>Goal weight<b>${goal}</b><i>${gi}</i></div></div>`;
+  return `<div class="mini"><div>BMI<b>${bmi}</b><i>${cat}</i></div><div>Waist ÷ height<b>${wh}</b><i>${wh !== '–' ? (wh < 0.5 ? 'under 0.5' : '0.5 or more') : ''}</i></div><div>Goal weight<b>${goal}</b><i>${gi}</i></div></div>`;
 }
 function renderWeigh() {
   const now = new Date();
@@ -201,7 +201,7 @@ function renderMore() {
     <div class="seg">${[['dark', 'Dark'], ['light', 'Light'], ['match', 'Match phone']].map(([k, l]) => `<button class="${t === k ? 'on' : ''}" data-act="theme" data-v="${k}">${l}</button>`).join('')}</div>
     <div class="sec">Your details</div>
     <div class="list">${f('height', 'Height', s.height, 'cm')}${f('goalWeight', 'Goal weight', s.goalWeight, 'kg')}${f('goalWaist', 'Goal waist', s.goalWaist, 'cm')}</div>
-    <div class="small">Used for BMI, waist : height and the goal on the Weigh in page. Kept on this device only.</div>
+    <div class="small">Used for BMI, waist ÷ height and the goal on the Weigh in page. Kept on this device only.</div>
     <div class="sec">Your data</div>
     <button class="btn wide" data-act="backup"><span>Back up now</span><span class="small">${db.lastBackup ? 'last ' + fmtWhen(localStamp(new Date(db.lastBackup))) : 'never'}</span></button>
     <button class="btn wide" data-act="restore"><span>Load your data file or restore a backup</span><span class="small">.json</span></button>
@@ -305,7 +305,7 @@ function xlsx(rows) {
 }
 function exportXlsx() {
   const h = db.settings.height;
-  const rows = [['Date', 'Time', 'Weight (kg)', 'Change (kg)', 'Waist (cm)', 'Change (cm)', 'BMI', 'Waist : height', 'Notes']];
+  const rows = [['Date', 'Time', 'Weight (kg)', 'Change (kg)', 'Waist (cm)', 'Change (cm)', 'BMI', 'Waist ÷ height', 'Notes']];
   const l = live();
   l.forEach((e, i) => {
     const p = l[i - 1], d = parseAt(e.at);
