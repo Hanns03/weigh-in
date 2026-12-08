@@ -103,3 +103,6 @@ input, select, textarea { font: inherit; color: inherit; }
 .check input { width: 22px; height: 22px; }
 .toast { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(86px + env(safe-area-inset-bottom)); z-index: 60; background: #263046; color: #fff; border-radius: 14px; padding: 11px 14px; display: flex; gap: 14px; align-items: center; box-shadow: var(--shadow); width: max-content; max-width: 92vw; font-size: 14.5px; }
 .toast button { background: none; border: 0; color: #8cc4ff; font-weight: 700; padding: 0 2px; }
+.mini div.warn { border-color: var(--amber); background: rgba(240,163,62,.12); } .mini div.warn b { color: var(--amber); }
+.mini div.bad { border-color: var(--red); background: rgba(248,81,73,.13); } .mini div.bad b { color: var(--red); }
+.btn.health { border-color: var(--blue); } .newtag { color: var(--blue); font-size: 13px; margin-left: 4px; }
