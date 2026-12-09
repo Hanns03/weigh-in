@@ -1,6 +1,6 @@
 /* Weigh In: weight and waist log. Data stays on this device (localStorage). */
 'use strict';
-const VERSION = '1.2.0';
+const VERSION = '1.3.0';
 const KEY = 'weigh-in-db';
 const STEP = { weight: 0.1, waist: 0.25 };
 const FASTED_LONG = 'Fasted (no food since about 8 pm the night before), after the toilet (urine only)';
@@ -57,6 +57,7 @@ function go(p) { ui.page = p; render(); $('#main').scrollTop = 0; }
 function render() {
   document.querySelectorAll('[data-nav]').forEach(b => b.classList.toggle('on', b.dataset.nav === ui.page));
   $('#main').innerHTML = { weigh: renderWeigh, progress: renderProgress, history: renderHistory, more: renderMore }[ui.page]();
+  if (ui.page === 'progress') drawProgress();
 }
 
 /* ---------- Weigh in ---------- */
@@ -148,16 +149,93 @@ function typeValue(k) {
 function readNum(s) { const v = parseFloat(String(s).replace(',', '.')); return isFinite(v) && v > 0 ? r2(v) : null; }
 
 /* ---------- Progress (next version) ---------- */
+function verdict(sw, sc) {
+  if (sw == null || sc == null) return 'Not enough entries for a trend yet.';
+  if (sw >= 0.2 && sc <= 0.25) return 'Weight rising with a steady waist: in line with lean gain.';
+  if (sw >= 0.2) return 'Weight and waist both rising: some of the gain may be fat.';
+  if (sw <= -0.2) return sc <= -0.25 ? 'Weight and waist both falling.' : 'Weight falling while the waist is not: worth a look at food intake.';
+  return sc >= 0.25 ? 'Weight steady but the waist creeping up.' : 'Weight steady: not gaining yet.';
+}
+const RANGES = [['1M', 1], ['3M', 3], ['6M', 6], ['All', 0]];
+function rangeStart(l) {
+  const z = parseAt(l[l.length - 1].at), m = ui.range ?? 3;
+  if (!m) return parseAt(l[0].at);
+  const d = new Date(z.getFullYear(), z.getMonth() - m, z.getDate()); return d < parseAt(l[0].at) ? parseAt(l[0].at) : d;
+}
 function renderProgress() {
-  const l = live(); const f = l[0], z = l[l.length - 1];
-  return `<div class="page"><div class="head"><h1>Progress</h1></div>
-    <div class="card empty">The graph of weight and waist over time comes next. Options will be shown as pictures first.</div>
-    ${f && z && f !== z ? `<div class="card"><div class="cap">Since ${fmtDay(parseAt(f.at))} ${parseAt(f.at).getFullYear()}</div>
-      <p style="margin:10px 0 0">Weight ${num(f.weight)} → <b>${num(z.weight)} kg</b> (${diff(z.weight - f.weight, 'kg', true)})<br>
-      Waist ${num(f.waist)} → <b>${num(z.waist)} cm</b> (${diff(z.waist - f.waist, 'cm', false)})<br>
-      <span class="small">${l.length} entries</span></p></div>` : ''}
+  const all = live().filter(e => e.weight != null);
+  const head = `<div class="head"><h1>Progress</h1></div>`;
+  if (all.length < 2) return `<div class="page">${head}<div class="card empty">The graphs appear once you have two or more entries.</div></div>`;
+  const st = rangeStart(all), D = all.filter(e => parseAt(e.at) >= st), m = ui.range ?? 3;
+  const pts = (k) => D.filter(e => e[k] != null).map(e => [parseAt(e.at) / 864e5, e[k]]);
+  const sw = slopePerMonth(pts('weight')), sc = slopePerMonth(pts('waist'));
+  const lbl = m ? `Last ${m === 1 ? 'month' : m + ' months'}` : `Since ${fmtDay(parseAt(all[0].at))} ${parseAt(all[0].at).getFullYear()}`;
+  const z = D[D.length - 1], f = D[0];
+  const ch = (k, unit, goodUp) => f !== z && z[k] != null && f[k] != null ? diff(z[k] - f[k], unit, goodUp) + ` since ${parseAt(f.at).getDate()} ${MONTHS[parseAt(f.at).getMonth()]}` : '';
+  return `<div class="page">${head}
+    <div class="seg rng">${RANGES.map(([t, v]) => `<button class="${m === v ? 'on' : ''}" data-act="range" data-v="${v}">${t}</button>`).join('')}</div>
+    <div class="card trend"><div class="cap">${lbl}</div><div class="verdict">${verdict(sw, sc).replace(/\.$/, '')}</div>
+      <div class="small">${sw == null ? '' : `${sgn(sw, 2)} kg and ${sgn(sc, 2)} cm per month · `}${D.length} entries</div></div>
+    <div class="card gcard"><div class="cap"><span class="dot" style="background:var(--blue)"></span>Weight<span class="gsum" style="color:var(--blue)">${num(z.weight)} kg ${ch('weight', '', true) ? '· ' + ch('weight', '', true) : ''}</span></div>
+      <div class="graph" id="gW"></div></div>
+    <div class="card gcard"><div class="cap"><span class="dot" style="background:var(--amber)"></span>Waist<span class="gsum" style="color:var(--amber)">${num(z.waist)} cm ${ch('waist', '', false) ? '· ' + ch('waist', '', false) : ''}</span></div>
+      <div class="graph" id="gC"></div></div>
+    <div class="small">Dots: each weigh-in. Line: weekly average. Dashed: your goal. Touch a graph to read a day.</div>
   </div>`;
 }
+function weekly(D, k) {
+  const m = new Map();
+  for (const e of D) { if (e[k] == null) continue; const key = ymd(mondayOf(parseAt(e.at))); (m.get(key) || m.set(key, { t: +mondayOf(parseAt(e.at)) + 3.5 * 864e5, v: [] }).get(key)).v.push(e[k]); }
+  return [...m.values()].map(o => ({ t: o.t, v: avg(o.v) }));
+}
+function drawGraph(el, D, k, col, goal, unit, st, end) {
+  const W = el.clientWidth || 340, H = 230, L = 36, R = 10, T = 10, B = 24;
+  const vals = D.map(e => e[k]).filter(v => v != null); if (goal) vals.push(goal);
+  let lo = Math.floor(Math.min(...vals) - 0.3), hi = Math.ceil(Math.max(...vals) + 0.3); if (hi - lo < 2) hi = lo + 2;
+  const step = hi - lo > 8 ? 2 : 1;
+  const X = t => L + (t - st) / Math.max(1, end - st) * (W - L - R), Y = v => T + (hi - v) / (hi - lo) * (H - T - B);
+  let g = '';
+  for (let v = lo; v <= hi; v += step) g += `<line x1="${L}" x2="${W - R}" y1="${Y(v)}" y2="${Y(v)}" class="gl"/><text x="2" y="${Y(v) + 4}" class="gt">${v}</text>`;
+  const span = (end - st) / 864e5, mx = [];
+  for (let d = new Date(new Date(st).getFullYear(), new Date(st).getMonth() + 1, 1); +d <= end; d.setMonth(d.getMonth() + (span > 400 ? 2 : 1))) {
+    const x = X(+d); g += `<line x1="${x}" x2="${x}" y1="${T}" y2="${H - B}" class="gl"/><text x="${x + 3}" y="${H - 7}" class="gt">${MONTHS[d.getMonth()]}</text>`; mx.push(x);
+  }
+  if (span <= 45) for (let d = mondayOf(new Date(st)); +d <= end; d.setDate(d.getDate() + 7)) { const x = X(+d); if (+d >= st && x < W - R - 8 && !mx.some(m => Math.abs(m - x) < 30)) g += `<text x="${x - 4}" y="${H - 7}" class="gt">${d.getDate()}</text>`; }
+  if (goal) g += `<line x1="${L}" x2="${W - R}" y1="${Y(goal)}" y2="${Y(goal)}" stroke="${col}" stroke-dasharray="6 5" opacity=".8"/><text x="${W - R - 4}" y="${Y(goal) - 5}" text-anchor="end" fill="${col}" class="gt">goal ${num(goal)} ${unit}</text>`;
+  const pts = D.filter(e => e[k] != null);
+  for (const e of pts) g += `<circle cx="${X(+parseAt(e.at))}" cy="${Y(e[k])}" r="3.4" fill="${col}" opacity=".45"/>`;
+  const w = weekly(pts, k);
+  if (w.length > 1) g += `<polyline points="${w.map(p => `${X(p.t)},${Y(p.v)}`).join(' ')}" fill="none" stroke="${col}" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>`;
+  const z = pts[pts.length - 1]; if (z) g += `<circle cx="${X(+parseAt(z.at))}" cy="${Y(z[k])}" r="6" fill="${col}" class="gz"/>`;
+  g += `<g class="cur" hidden><line class="cl" y1="${T}" y2="${H - B}"/><circle class="cd" r="7" fill="${col}"/></g>`;
+  el.innerHTML = `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">${g}</svg><div class="tip" hidden></div>`;
+  el._g = { X, Y, pts, k, unit, L, W, R };
+}
+function drawProgress() {
+  const all = live().filter(e => e.weight != null); if (all.length < 2 || !$('#gW')) return;
+  const st = +rangeStart(all), D = all.filter(e => +parseAt(e.at) >= st), end = +parseAt(all[all.length - 1].at);
+  const css = getComputedStyle(document.documentElement);
+  drawGraph($('#gW'), D, 'weight', css.getPropertyValue('--blue').trim(), db.settings.goalWeight, 'kg', st, end);
+  drawGraph($('#gC'), D, 'waist', css.getPropertyValue('--amber').trim(), db.settings.goalWaist, 'cm', st, end);
+}
+function readAt(clientX, el) {
+  const g = el._g; if (!g || !g.pts.length) return;
+  const x = clientX - el.getBoundingClientRect().left;
+  let best = null, bd = 1e9; for (const e of g.pts) { const d = Math.abs(g.X(+parseAt(e.at)) - x); if (d < bd) { bd = d; best = e; } }
+  for (const gr of document.querySelectorAll('.graph')) showAt(gr, best);
+}
+function showAt(el, e) {
+  const g = el._g; if (!g) return; const cur = el.querySelector('.cur'), tip = el.querySelector('.tip');
+  if (!e || e[g.k] == null) { cur.setAttribute('hidden', ''); tip.hidden = true; return; }
+  const x = g.X(+parseAt(e.at)), y = g.Y(e[g.k]);
+  cur.removeAttribute('hidden'); cur.querySelector('.cl').setAttribute('x1', x); cur.querySelector('.cl').setAttribute('x2', x);
+  cur.querySelector('.cd').setAttribute('cx', x); cur.querySelector('.cd').setAttribute('cy', y);
+  tip.innerHTML = `<b>${num(e[g.k])} ${g.unit}</b> ${fmtDay(parseAt(e.at))}${e.note ? ' · ' + esc(e.note) : ''}`; tip.hidden = false;
+  const tw = tip.offsetWidth; tip.style.left = Math.max(0, Math.min(g.W - tw, x - tw / 2)) + 'px';
+}
+document.addEventListener('pointerdown', ev => { const el = ev.target.closest('.graph'); if (el) { readAt(ev.clientX, el); el.setPointerCapture?.(ev.pointerId); } });
+document.addEventListener('pointermove', ev => { const el = ev.target.closest('.graph'); if (el && ev.buttons) readAt(ev.clientX, el); });
+addEventListener('resize', () => { if (ui.page === 'progress') drawProgress(); });
 
 /* ---------- History ---------- */
 function renderHistory() {
@@ -332,13 +410,7 @@ function healthData() {
   const since = new Date(lastD.getTime() - 91 * 864e5), t3 = l.filter(e => parseAt(e.at) >= since);
   const sw = slopePerMonth(t3.map(e => [parseAt(e.at) / 864e5, e.weight])), sc = slopePerMonth(t3.filter(e => e.waist != null).map(e => [parseAt(e.at) / 864e5, e.waist]));
   L.push('', `**Trend over the last 3 months** (straight-line fit through ${t3.length} entries): weight ${sw == null ? '–' : sgn(sw, 2) + ' kg per month'}, waist ${sc == null ? '–' : sgn(sc, 2) + ' cm per month'}.`);
-  let v = 'Not enough entries for a trend yet.';
-  if (sw != null && sc != null) {
-    if (sw >= 0.2 && sc <= 0.25) v = 'Weight rising with a steady waist: in line with lean gain.';
-    else if (sw >= 0.2) v = 'Weight and waist both rising: some of the gain may be fat.';
-    else if (sw <= -0.2) v = sc <= -0.25 ? 'Weight and waist both falling.' : 'Weight falling while the waist is not: worth a look at food intake.';
-    else v = sc >= 0.25 ? 'Weight steady but the waist creeping up.' : 'Weight steady: not gaining yet.';
-  }
+  const v = verdict(sw, sc);
   L.push(`**Plain reading:** ${v}`, '', 'Rule used: weight counts as rising at +0.2 kg per month or more and falling at −0.2 kg per month or less (steady in between); the waist counts as steady between −0.25 and +0.25 cm per month.', '');
   // weekly
   L.push('## Week by week (last 12 weeks, Monday to Sunday, newest first)', '');
@@ -474,6 +546,7 @@ const acts = {
   restore() { pickRestore(); },
   xlsx() { exportXlsx(); },
   health() { healthExport(); },
+  range(b) { ui.range = +b.dataset.v; render(); },
   dismissInstall() { $('#installNote').hidden = true; sessionStorage.setItem('wi-noinstall', '1'); }
 };
 function keepNote() { const n = $('#noteIn'); if (n) ui.note = n.value.trim(); }

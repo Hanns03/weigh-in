@@ -106,3 +106,15 @@ input, select, textarea { font: inherit; color: inherit; }
 .mini div.warn { border-color: var(--amber); background: rgba(240,163,62,.12); } .mini div.warn b { color: var(--amber); }
 .mini div.bad { border-color: var(--red); background: rgba(248,81,73,.13); } .mini div.bad b { color: var(--red); }
 .btn.health { border-color: var(--blue); } .newtag { color: var(--blue); font-size: 13px; margin-left: 4px; }
+
+/* progress */
+.rng { margin: 0 0 10px; } .rng button { padding: 8px 4px; }
+.trend .verdict { font-size: 18px; font-weight: 600; margin: 6px 0 2px; }
+.trend .small { padding: 0; }
+.gcard { padding: 12px 8px 6px; } .gcard .cap { padding: 0 6px; } .gsum { margin-left: auto; text-transform: none; letter-spacing: 0; font-weight: 600; font-size: 13.5px; }
+.graph { position: relative; margin-top: 6px; touch-action: none; user-select: none; -webkit-user-select: none; }
+.graph svg { display: block; }
+.gl { stroke: var(--line); stroke-width: 1; } .gt { fill: var(--muted); font-size: 11px; }
+.gz { stroke: var(--panel); stroke-width: 2; }
+.cl { stroke: var(--muted); stroke-width: 1; stroke-dasharray: 3 3; } .cd { stroke: var(--panel); stroke-width: 2; }
+.tip { position: absolute; top: -4px; background: var(--panel2); border: 1px solid var(--line); border-radius: 10px; padding: 4px 9px; font-size: 12.5px; white-space: nowrap; box-shadow: var(--shadow); pointer-events: none; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
