@@ -1,6 +1,6 @@
 /* Weigh In: weight and waist log. Data stays on this device (localStorage). */
 'use strict';
-const VERSION = '1.1.0';
+const VERSION = '1.2.0';
 const KEY = 'weigh-in-db';
 const STEP = { weight: 0.1, waist: 0.25 };
 const FASTED_LONG = 'Fasted (no food since about 8 pm the night before), after the toilet (urine only)';
@@ -284,7 +284,8 @@ async function saveFiles(list) {
 const avg = a => a.length ? a.reduce((x, y) => x + y, 0) / a.length : null;
 const f1 = v => v == null ? '–' : (Math.round(v * 10) / 10).toFixed(1);
 const f2 = v => v == null ? '–' : v.toFixed(2);
-const sgn = (v, d = 1) => v == null ? '–' : (v > 0 ? '+' : v < 0 ? '−' : '±') + Math.abs(v).toFixed(d);
+const sgn = (v, d = 1) => { if (v == null) return '–'; const a = Math.abs(v).toFixed(d); return (v < 0 && +a > 0 ? '−' : '+') + a; };
+const f3 = v => v == null ? '–' : v.toFixed(3);
 function whBand(r) { return r == null ? '' : r >= 0.6 ? 'high (0.6+)' : r >= 0.5 ? 'increased (0.5–0.59)' : 'healthy (under 0.5)'; }
 function bmiOf(w) { const h = db.settings.height; return h && w ? w / ((h / 100) ** 2) : null; }
 function whOf(c) { const h = db.settings.height; return h && c ? c / h : null; }
@@ -294,7 +295,7 @@ function slopePerMonth(pts) { // least squares, x in days
   let n = 0, d = 0; for (let i = 0; i < xs.length; i++) { n += (xs[i] - mx) * (ys[i] - my); d += (xs[i] - mx) ** 2; }
   return d ? n / d * 30.44 : null;
 }
-function atOrBefore(l, date) { let r = null; for (const e of l) { if (parseAt(e.at) <= date) r = e; else break; } return r; }
+function atOrBefore(l, date) { const t = ymd(date); let r = null; for (const e of l) { if (e.at.slice(0, 10) <= t) r = e; else break; } return r; }
 function mondayOf(d) { const x = new Date(d.getFullYear(), d.getMonth(), d.getDate()); x.setDate(x.getDate() - ((x.getDay() + 6) % 7)); return x; }
 function ymd(d) { return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; }
 function healthData() {
@@ -305,23 +306,27 @@ function healthData() {
   L.push('# Weigh In: body weight and waist summary', '');
   L.push(`Exported ${fmtDay(now)} ${now.getFullYear()}, ${fmtTime(now)} from the Weigh In phone app. ${l.length} entries, ${fmtDay(parseAt(first.at))} ${parseAt(first.at).getFullYear()} to ${fmtDay(parseAt(last.at))} ${parseAt(last.at).getFullYear()} (${l.filter(e => e.imported).length} brought in from the old Excel log, ${l.filter(e => !e.imported).length} entered in the app).`, '');
   L.push('## How to read this', '');
-  L.push('- **Goal:** put on body weight and muscle while the waist stays steady. Weight rising with a steady waist suggests lean gain; weight and waist rising together suggests some fat gain.');
+  L.push('- **Goal:** put on body weight and muscle while the waist holds steady or comes down towards the goal waist. Weight rising with a steady waist suggests lean gain; weight and waist rising together suggests some fat gain.');
   L.push(`- **Height:** ${S.height ?? 'not set'} cm. **Goal weight:** ${S.goalWeight ?? 'not set'} kg. **Goal waist:** ${S.goalWaist ?? 'not set'} cm.`);
   L.push('- **Measuring routine:** first thing in the morning on the same scale and tape. Entries marked *fasted* mean: no food since about 8 pm the night before, and measured after the toilet (urine only, not a bowel movement). Excel entries from mid-August onwards have no note, so whether the routine was followed is not recorded for them.');
-  L.push('- **Precision:** weight to 0.1 kg (a few Excel entries to 0.05 kg), waist to 0.25 cm (older Excel entries to 0.5 cm or 0.1 cm). Day-to-day changes under about 0.5 kg or 1 cm are normal noise from water, food and measuring; weekly and monthly averages are more reliable.');
+  L.push('- **Precision:** weight to 0.1 kg (occasionally 0.05 kg); waist to 0.1 to 0.5 cm depending on entry. Day-to-day changes under about 0.5 kg or 1 cm are normal noise from water, food and measuring; weekly and monthly averages are more reliable.');
   L.push('- **Waist ÷ height:** waist divided by height. Under 0.5 healthy, 0.5 to 0.59 increased risk, 0.6 and over high risk. **BMI** is shown for completeness but cannot tell muscle from fat.');
   const gaps = l.slice(1).map((e, i) => [(parseAt(e.at) - parseAt(l[i].at)) / 864e5, l[i], e]).sort((a, b) => b[0] - a[0]);
   L.push(`- **Gaps:** entries are not daily (on average one every ${f1((parseAt(last.at) - parseAt(first.at)) / 864e5 / Math.max(1, l.length - 1))} days).${gaps.length && gaps[0][0] > 21 ? ` Longest gap: ${Math.round(gaps[0][0])} days, ${fmtDay(parseAt(gaps[0][1].at))} to ${fmtDay(parseAt(gaps[0][2].at))} ${parseAt(gaps[0][2].at).getFullYear()}.` : ''}`, '');
   // headline
   L.push('## Headline', '');
   L.push('| | Date | Weight (kg) | Waist (cm) | Waist ÷ height | BMI |', '|---|---|---|---|---|---|');
-  L.push(`| Latest | ${fmtDay(parseAt(last.at))} | ${num(last.weight)} | ${num(last.waist)} | ${f2(whOf(last.waist))} ${whBand(whOf(last.waist))} | ${f1(bmiOf(last.weight))} |`);
+  L.push(`| Latest | ${fmtDay(parseAt(last.at))} ${parseAt(last.at).getFullYear()} | ${num(last.weight)} | ${num(last.waist)} | ${f2(whOf(last.waist))} ${whBand(whOf(last.waist))} | ${f1(bmiOf(last.weight))} |`);
   const lastD = parseAt(last.at);
-  for (const [label, days] of [['4 weeks earlier', 28], ['3 months earlier', 91], ['First entry', null]]) {
-    const e = days == null ? first : atOrBefore(l, new Date(lastD.getTime() - days * 864e5));
+  for (const [label, back] of [['4 weeks earlier', 'w4'], ['3 months earlier', 'm3'], ['First entry', null]]) {
+    let target = null;
+    if (back === 'w4') { target = new Date(lastD.getFullYear(), lastD.getMonth(), lastD.getDate() - 28); }
+    if (back === 'm3') { target = new Date(lastD.getFullYear(), lastD.getMonth() - 3, 1); target.setDate(Math.min(lastD.getDate(), new Date(target.getFullYear(), target.getMonth() + 1, 0).getDate())); }
+    const e = back == null ? first : atOrBefore(l, target);
     if (!e || e === last) continue;
-    L.push(`| ${label} | ${fmtDay(parseAt(e.at))} ${parseAt(e.at).getFullYear()} | ${num(e.weight)} (change ${sgn(last.weight - e.weight)}) | ${num(e.waist)} (change ${sgn(last.waist - e.waist, 2)}) | ${f2(whOf(e.waist))} | ${f1(bmiOf(e.weight))} |`);
+    L.push(`| ${label} | ${fmtDay(parseAt(e.at))} ${parseAt(e.at).getFullYear()} | ${num(e.weight)} (since: ${sgn(r2(last.weight - e.weight))}) | ${num(e.waist)} (since: ${sgn(r2(last.waist - e.waist))}) | ${f2(whOf(e.waist))} | ${f1(bmiOf(e.weight))} |`);
   }
+  L.push('', 'Changes are latest value minus the earlier value.');
   if (S.goalWeight) L.push('', `Goal weight ${S.goalWeight} kg: ${last.weight >= S.goalWeight ? 'reached' : num(r2(S.goalWeight - last.weight)) + ' kg to gain'}.${S.goalWaist ? ` Goal waist ${S.goalWaist} cm: ${last.waist <= S.goalWaist ? 'reached' : num(r2(last.waist - S.goalWaist)) + ' cm above goal'}.` : ''}`);
   // trend
   const since = new Date(lastD.getTime() - 91 * 864e5), t3 = l.filter(e => parseAt(e.at) >= since);
@@ -334,26 +339,29 @@ function healthData() {
     else if (sw <= -0.2) v = sc <= -0.25 ? 'Weight and waist both falling.' : 'Weight falling while the waist is not: worth a look at food intake.';
     else v = sc >= 0.25 ? 'Weight steady but the waist creeping up.' : 'Weight steady: not gaining yet.';
   }
-  L.push(`**Plain reading:** ${v}`, '');
+  L.push(`**Plain reading:** ${v}`, '', 'Rule used: weight counts as rising at +0.2 kg per month or more and falling at −0.2 kg per month or less (steady in between); the waist counts as steady between −0.25 and +0.25 cm per month.', '');
   // weekly
   L.push('## Week by week (last 12 weeks, Monday to Sunday, newest first)', '');
   L.push('| Week starting | Entries | Avg weight (kg) | Weight range | Avg waist (cm) | Waist ÷ height |', '|---|---|---|---|---|---|');
   const thisMon = mondayOf(now);
   for (let i = 0; i < 12; i++) {
     const a = new Date(thisMon); a.setDate(a.getDate() - 7 * i); const b = new Date(a); b.setDate(b.getDate() + 7);
-    const es = l.filter(e => { const d = parseAt(e.at); return d >= a && d < b; });
+    const es = l.filter(e => { const d = parseAt(e.at); return d >= a && d < b; }), sofar = now >= a && now < b ? ' (so far)' : '';
     const ws = es.map(e => e.weight), cs = es.map(e => e.waist).filter(x => x != null);
-    L.push(`| ${fmtDay(a)} | ${es.length} | ${f1(avg(ws))} | ${es.length ? num(Math.min(...ws)) + '–' + num(Math.max(...ws)) : '–'} | ${f1(avg(cs))} | ${f2(whOf(avg(cs)))} |`);
+    L.push(`| ${fmtDay(a)}${sofar} | ${es.length} | ${f1(avg(ws))} | ${es.length ? num(Math.min(...ws)) + '–' + num(Math.max(...ws)) : '–'} | ${f1(avg(cs))} | ${f3(whOf(avg(cs)))} |`);
   }
   // monthly
   L.push('', '## Month by month (oldest first)', '');
-  L.push('| Month | Entries | Source | Avg weight (kg) | Change | Avg waist (cm) | Change | Waist ÷ height | BMI |', '|---|---|---|---|---|---|---|---|---|');
+  L.push('| Month | Entries | Source | Avg weight (kg) | Change vs previous month with data | Avg waist (cm) | Change vs previous month with data | Waist ÷ height | BMI |', '|---|---|---|---|---|---|---|---|---|');
   const months = {}; for (const e of l) (months[e.at.slice(0, 7)] ||= []).push(e);
   let pw = null, pc = null;
-  for (const [m, es] of Object.entries(months)) {
+  const nowM = `${now.getFullYear()}-${pad(now.getMonth() + 1)}`;
+  for (let y = +first.at.slice(0, 4), mo = +first.at.slice(5, 7); `${y}-${pad(mo)}` <= last.at.slice(0, 7); mo === 12 ? (y++, mo = 1) : mo++) {
+    const m = `${y}-${pad(mo)}`, es = months[m] || [], label = `${MONTHS_LONG[mo - 1]} ${y}${m === nowM ? ' (so far)' : ''}`;
+    if (!es.length) { L.push(`| ${label} | 0 | – | – | – | – | – | – | – |`); continue; }
     const aw = avg(es.map(e => e.weight)), ac = avg(es.map(e => e.waist).filter(x => x != null));
     const srcs = [...new Set(es.map(src))].join(' + ');
-    L.push(`| ${MONTHS_LONG[+m.slice(5) - 1]} ${m.slice(0, 4)} | ${es.length} | ${srcs} | ${f1(aw)} | ${pw == null ? '' : sgn(aw - pw)} | ${f1(ac)} | ${pc == null ? '' : sgn(ac - pc)} | ${f2(whOf(ac))} | ${f1(bmiOf(aw))} |`);
+    L.push(`| ${label} | ${es.length} | ${srcs} | ${f1(aw)} | ${pw == null ? '' : sgn(aw - pw)} | ${f1(ac)} | ${pc == null ? '' : sgn(ac - pc)} | ${f3(whOf(ac))} | ${f1(bmiOf(aw))} |`);
     pw = aw; pc = ac;
   }
   // notes
@@ -364,12 +372,13 @@ function healthData() {
   // full log
   L.push('', '## Full log (newest first)', '');
   L.push('| Date | Time | Weight (kg) | Waist (cm) | Waist ÷ height | BMI | Fasted | Source | Note |', '|---|---|---|---|---|---|---|---|---|');
-  for (const e of [...l].reverse()) { const d = parseAt(e.at); L.push(`| ${ymd(d)} | ${fmtTime(d)} | ${num(e.weight)} | ${num(e.waist)} | ${f2(whOf(e.waist))} | ${f1(bmiOf(e.weight))} | ${e.fasted ? 'yes' : e.imported ? 'not recorded' : 'no'} | ${src(e)} | ${(e.note || '').replace(/\|/g, '/')} |`); }
+  for (const e of [...l].reverse()) { const d = parseAt(e.at); L.push(`| ${ymd(d)} | ${fmtTime(d)} | ${num(e.weight)} | ${num(e.waist)} | ${f3(whOf(e.waist))} | ${f1(bmiOf(e.weight))} | ${e.fasted ? 'yes' : e.imported ? 'not recorded' : 'no'} | ${src(e)} | ${(e.note || '').replace(/\|/g, '/')} |`); }
   L.push('', 'The matching CSV file has the same entries, one row each, for analysis.');
-  const q = v => /[",\n]/.test(String(v)) ? `"${String(v).replace(/"/g, '""')}"` : String(v ?? '');
-  const C = ['date,time,weight_kg,waist_cm,waist_to_height,bmi,fasted,source,note'];
-  for (const e of l) { const d = parseAt(e.at); C.push([ymd(d), `${pad(d.getHours())}:${pad(d.getMinutes())}`, e.weight, e.waist ?? '', whOf(e.waist)?.toFixed(3) ?? '', bmiOf(e.weight)?.toFixed(1) ?? '', e.fasted ? 'yes' : e.imported ? 'not_recorded' : 'no', src(e), e.note || ''].map(q).join(',')); }
-  return { md: L.join('\n') + '\n', csv: C.join('\n') + '\n' };
+  const q = v => /[",\r\n]/.test(String(v)) ? `"${String(v).replace(/"/g, '""')}"` : String(v ?? '');
+  const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || '';
+  const C = ['date,time,timezone,weight_kg,waist_cm,height_cm,waist_to_height,bmi,fasted,source,note'];
+  for (const e of l) { const d = parseAt(e.at); C.push([ymd(d), `${pad(d.getHours())}:${pad(d.getMinutes())}`, tz, num(e.weight), e.waist == null ? '' : num(e.waist), S.height ?? '', whOf(e.waist)?.toFixed(3) ?? '', bmiOf(e.weight)?.toFixed(1) ?? '', e.fasted ? 'yes' : e.imported ? 'not_recorded' : 'no', src(e), e.note || ''].map(q).join(',')); }
+  return { md: L.join('\n') + '\n', csv: '\uFEFF' + C.join('\r\n') + '\r\n' };
 }
 async function healthExport() {
   if (!live().length) { toast('No entries to export yet.'); return; }
