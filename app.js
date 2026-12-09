@@ -1,6 +1,6 @@
 /* Weigh In: weight and waist log. Data stays on this device (localStorage). */
 'use strict';
-const VERSION = '1.3.0';
+const VERSION = '1.3.1';
 const KEY = 'weigh-in-db';
 const STEP = { weight: 0.1, waist: 0.25 };
 const FASTED_LONG = 'Fasted (no food since about 8 pm the night before), after the toilet (urine only)';
@@ -164,7 +164,7 @@ function rangeStart(l) {
 }
 function renderProgress() {
   const all = live().filter(e => e.weight != null);
-  const head = `<div class="head"><h1>Progress</h1></div>`;
+  const head = `<div class="head ptitle"><h1>Progress</h1></div>`;
   if (all.length < 2) return `<div class="page">${head}<div class="card empty">The graphs appear once you have two or more entries.</div></div>`;
   const st = rangeStart(all), D = all.filter(e => parseAt(e.at) >= st), m = ui.range ?? 3;
   const pts = (k) => D.filter(e => e[k] != null).map(e => [parseAt(e.at) / 864e5, e[k]]);
@@ -180,7 +180,6 @@ function renderProgress() {
       <div class="graph" id="gW"></div></div>
     <div class="card gcard"><div class="cap"><span class="dot" style="background:var(--amber)"></span>Waist<span class="gsum" style="color:var(--amber)">${num(z.waist)} cm ${ch('waist', '', false) ? '· ' + ch('waist', '', false) : ''}</span></div>
       <div class="graph" id="gC"></div></div>
-    <div class="small">Dots: each weigh-in. Line: weekly average. Dashed: your goal. Touch a graph to read a day.</div>
   </div>`;
 }
 function weekly(D, k) {
@@ -188,8 +187,8 @@ function weekly(D, k) {
   for (const e of D) { if (e[k] == null) continue; const key = ymd(mondayOf(parseAt(e.at))); (m.get(key) || m.set(key, { t: +mondayOf(parseAt(e.at)) + 3.5 * 864e5, v: [] }).get(key)).v.push(e[k]); }
   return [...m.values()].map(o => ({ t: o.t, v: avg(o.v) }));
 }
-function drawGraph(el, D, k, col, goal, unit, st, end) {
-  const W = el.clientWidth || 340, H = 230, L = 36, R = 10, T = 10, B = 24;
+function drawGraph(el, D, k, col, goal, unit, st, end, H = 230) {
+  const W = el.clientWidth || 340, L = 36, R = 10, T = 10, B = 24;
   const vals = D.map(e => e[k]).filter(v => v != null); if (goal) vals.push(goal);
   let lo = Math.floor(Math.min(...vals) - 0.3), hi = Math.ceil(Math.max(...vals) + 0.3); if (hi - lo < 2) hi = lo + 2;
   const step = hi - lo > 8 ? 2 : 1;
@@ -215,8 +214,13 @@ function drawProgress() {
   const all = live().filter(e => e.weight != null); if (all.length < 2 || !$('#gW')) return;
   const st = +rangeStart(all), D = all.filter(e => +parseAt(e.at) >= st), end = +parseAt(all[all.length - 1].at);
   const css = getComputedStyle(document.documentElement);
-  drawGraph($('#gW'), D, 'weight', css.getPropertyValue('--blue').trim(), db.settings.goalWeight, 'kg', st, end);
-  drawGraph($('#gC'), D, 'waist', css.getPropertyValue('--amber').trim(), db.settings.goalWaist, 'cm', st, end);
+  // fit both graphs in the screen: measure everything else, share what is left
+  $('#gW').innerHTML = $('#gC').innerHTML = '';
+  const main = $('#main'), cs = getComputedStyle(main);
+  const room = main.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom) - main.querySelector('.page').offsetHeight - 2;
+  const H = Math.max(120, Math.min(260, Math.floor(room / 2)));
+  drawGraph($('#gW'), D, 'weight', css.getPropertyValue('--blue').trim(), db.settings.goalWeight, 'kg', st, end, H);
+  drawGraph($('#gC'), D, 'waist', css.getPropertyValue('--amber').trim(), db.settings.goalWaist, 'cm', st, end, H);
 }
 function readAt(clientX, el) {
   const g = el._g; if (!g || !g.pts.length) return;
