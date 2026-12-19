@@ -1,0 +1,17 @@
+My Weigh In (was Weigh In) version 1.4.0: starter screen and new name (19 Dec 2026)
+
+1. Upload to GitHub (github.com/Hanns03/weigh-in):
+   index.html, manifest.webmanifest, app.js, app.css, sw.js
+   (Add file > Upload files > drag in the 5 files > Commit changes). Do NOT upload this file.
+2. Wait a couple of minutes, close the app fully (swipe it away), open it from the icon
+   (twice if needed). The bottom of the More page shows "My Weigh In version 1.4.0".
+
+New: the app opens with a starter screen (icon, My Weigh In, BY J-14 PROJECTS) for about
+2 seconds, then fades in. Tap to skip. See My-Weigh-In-guide.pdf, page 2.
+
+To make the Home Screen label read "My Weigh In" (only AFTER step 2):
+  a. In the app: More > Back up now, save to OneDrive.
+  b. Press and hold the icon > Remove App > Delete.
+  c. Safari > hanns03.github.io/weigh-in > Share > Add to Home Screen > name shows My Weigh In > Add.
+  d. Open the new icon > More > Load your data file or restore a backup > pick the backup.
+Also fixed: updates now always fetch fresh files, so the iPhone won't stick on an old version.

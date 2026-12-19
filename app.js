@@ -565,13 +565,13 @@ document.addEventListener('change', ev => {
 setInterval(() => { if (ui.page === 'weigh' && !$('#modal').innerHTML && document.activeElement?.id !== 'noteIn') { keepNote(); render(); } }, 60000);
 
 /* ================= starter screen (1.4.0) ================= */
-/* Shows at least 1.2 s from launch (about 0.9 s of hold), then fades in 0.3 s. A tap skips it. */
+/* Shows at least 2.4 s from launch (about 2.1 s of hold), then fades in 0.3 s. A tap skips it. */
 function hideSplash() {
   const s = $('#splash'); if (!s || s.dataset.going) return;
   s.dataset.going = '1';
   const go = () => { s.classList.add('out'); setTimeout(() => { s.remove(); const c = $('#splashCss'); if (c) c.remove(); }, 320); };
   s.addEventListener('click', go, { once: true });
-  setTimeout(go, Math.max(0, 900 - performance.now()));
+  setTimeout(go, Math.max(0, 2100 - performance.now()));
 }
 
 /* ================= start ================= */
