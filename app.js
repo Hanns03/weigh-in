@@ -1,6 +1,6 @@
 /* Weigh In: weight and waist log. Data stays on this device (localStorage). */
 'use strict';
-const VERSION = '1.3.1';
+const VERSION = '1.4.0';
 const KEY = 'weigh-in-db';
 const STEP = { weight: 0.1, waist: 0.25 };
 const FASTED_LONG = 'Fasted (no food since about 8 pm the night before), after the toilet (urine only)';
@@ -290,7 +290,7 @@ function renderMore() {
     <button class="btn wide" data-act="xlsx"><span>Export to Excel</span><span class="small">.xlsx</span></button>
     <button class="btn wide health" data-act="health"><span>Health export${db.healthExported ? '' : ' <span class="newtag">● new</span>'}</span><span class="small">.md + .csv</span></button>
     <div class="small">Health export saves a summary and a CSV to OneDrive, ready to upload to your Claude health chat. Backups go to OneDrive through the share sheet. Loading a file adds and updates entries; it never deletes any.</div>
-    <div class="ver">Weigh In version ${VERSION}</div>
+    <div class="ver">My Weigh In version ${VERSION}</div>
   </div>`;
 }
 
@@ -314,7 +314,7 @@ async function backup() {
   if (ok) { db.lastBackup = nowISO(); save(); render(); toast('Backup made. Keep it in your OneDrive folder.'); }
 }
 function mergeIn(data) {
-  if (!data || data.app !== 'weigh-in') throw new Error('This is not a Weigh In file. Choose weigh-in-data.json or a weigh-in-backup file.');
+  if (!data || data.app !== 'weigh-in') throw new Error('This is not a My Weigh In file. Choose weigh-in-data.json or a weigh-in-backup file.');
   let n = 0;
   for (const e of data.entries || []) {
     const i = db.entries.findIndex(x => x.id === e.id);
@@ -338,7 +338,7 @@ function pickRestore() {
       try {
         const text = String(r.result || '').replace(/^﻿/, '').trim();
         if (!text) throw new Error('The file is empty. If it is in OneDrive, it may not have finished downloading yet.');
-        let data; try { data = JSON.parse(text); } catch (e) { throw new Error(`"${f.name}" is not a Weigh In file. Choose a file that ends in .json.`); }
+        let data; try { data = JSON.parse(text); } catch (e) { throw new Error(`"${f.name}" is not a My Weigh In file. Choose a file that ends in .json.`); }
         const n = mergeIn(data); save(); render();
         modal(`<h2>Loaded</h2><p>${n} entries added or updated${data.settings ? ', plus your height and goals' : ''}. Nothing was deleted.</p><div class="actions"><button class="btn primary" data-act="closeModal">OK</button></div>`);
       } catch (e) { modal(`<h2>Could not load that file</h2><p>${esc(e.message)}</p><div class="actions"><button class="btn" data-act="closeModal">OK</button></div>`); }
@@ -385,8 +385,8 @@ function healthData() {
   const S = db.settings, last = l[l.length - 1], first = l[0], now = new Date();
   const src = e => e.imported ? 'Excel' : 'app';
   const L = [];
-  L.push('# Weigh In: body weight and waist summary', '');
-  L.push(`Exported ${fmtDay(now)} ${now.getFullYear()}, ${fmtTime(now)} from the Weigh In phone app. ${l.length} entries, ${fmtDay(parseAt(first.at))} ${parseAt(first.at).getFullYear()} to ${fmtDay(parseAt(last.at))} ${parseAt(last.at).getFullYear()} (${l.filter(e => e.imported).length} brought in from the old Excel log, ${l.filter(e => !e.imported).length} entered in the app).`, '');
+  L.push('# My Weigh In: body weight and waist summary', '');
+  L.push(`Exported ${fmtDay(now)} ${now.getFullYear()}, ${fmtTime(now)} from the My Weigh In phone app. ${l.length} entries, ${fmtDay(parseAt(first.at))} ${parseAt(first.at).getFullYear()} to ${fmtDay(parseAt(last.at))} ${parseAt(last.at).getFullYear()} (${l.filter(e => e.imported).length} brought in from the old Excel log, ${l.filter(e => !e.imported).length} entered in the app).`, '');
   L.push('## How to read this', '');
   L.push('- **Goal:** put on body weight and muscle while the waist holds steady or comes down towards the goal waist. Weight rising with a steady waist suggests lean gain; weight and waist rising together suggests some fat gain.');
   L.push(`- **Height:** ${S.height ?? 'not set'} cm. **Goal weight:** ${S.goalWeight ?? 'not set'} kg. **Goal waist:** ${S.goalWaist ?? 'not set'} cm.`);
@@ -564,14 +564,24 @@ document.addEventListener('change', ev => {
 });
 setInterval(() => { if (ui.page === 'weigh' && !$('#modal').innerHTML && document.activeElement?.id !== 'noteIn') { keepNote(); render(); } }, 60000);
 
+/* ================= starter screen (1.4.0) ================= */
+/* Shows at least 1.2 s from launch (about 0.9 s of hold), then fades in 0.3 s. A tap skips it. */
+function hideSplash() {
+  const s = $('#splash'); if (!s || s.dataset.going) return;
+  s.dataset.going = '1';
+  const go = () => { s.classList.add('out'); setTimeout(() => { s.remove(); const c = $('#splashCss'); if (c) c.remove(); }, 320); };
+  s.addEventListener('click', go, { once: true });
+  setTimeout(go, Math.max(0, 900 - performance.now()));
+}
+
 /* ================= start ================= */
 applyTheme(); render();
-$('#loading').remove();
+hideSplash();
 (() => {
   const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone;
   if (!standalone && !sessionStorage.getItem('wi-noinstall') && matchMedia('(pointer: coarse)').matches) {
     const n = $('#installNote');
-    n.innerHTML = `<span>Open Weigh In from its Home Screen icon so your entries are kept safely.</span><button data-act="dismissInstall">OK</button>`;
+    n.innerHTML = `<span>Open My Weigh In from its Home Screen icon so your entries are kept safely.</span><button data-act="dismissInstall">OK</button>`;
     n.hidden = false;
   }
 })();

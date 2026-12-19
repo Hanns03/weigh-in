@@ -1,6 +1,6 @@
 {
-  "name": "Weigh In",
-  "short_name": "Weigh In",
+  "name": "My Weigh In",
+  "short_name": "My Weigh In",
   "id": "/weigh-in/",
   "start_url": "./",
   "scope": "./",

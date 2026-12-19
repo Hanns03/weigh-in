@@ -16,8 +16,6 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: var(--bg); c
   font: 16px/1.4 -apple-system, "SF Pro Text", "Segoe UI", system-ui, Arial, sans-serif; }
 button { font: inherit; color: inherit; cursor: pointer; touch-action: manipulation; }
 input, select, textarea { font: inherit; color: inherit; }
-.loading { position: fixed; inset: 0; z-index: 99; background: #0e1117; color: #e8ebf1; display: grid; place-content: center; justify-items: center; gap: 14px; font-weight: 600; letter-spacing: .5px; }
-.loading img { width: 96px; height: 96px; border-radius: 22px; }
 
 /* fixed full-screen layout: content scrolls inside .main, tabs stay put */
 .app { position: fixed; inset: 0; display: flex; flex-direction: column; }
